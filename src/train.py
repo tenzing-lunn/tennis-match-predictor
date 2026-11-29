@@ -73,10 +73,13 @@ def mirror_features(features_df: pd.DataFrame) -> pd.DataFrame:
     """
     m = features_df.copy()
 
-    # Swap every winner_X ↔ loser_X pair
-    winner_cols = [c for c in m.columns if c.startswith('winner_')]
+    # Swap every column naming the winner with its loser counterpart. Match on
+    # the token anywhere in the name, not just a winner_ prefix: h2h_winner_wins
+    # and days_rest_winner must swap too. If a pair stays unswapped while its
+    # _diff is negated, the mismatch encodes the label and the model reads it.
+    winner_cols = [c for c in m.columns if 'winner' in c]
     for w_col in winner_cols:
-        l_col = 'loser_' + w_col[len('winner_'):]
+        l_col = w_col.replace('winner', 'loser')
         if l_col in m.columns:
             m[w_col] = features_df[l_col].values  # winner slot ← original loser value
             m[l_col] = features_df[w_col].values  # loser slot  ← original winner value
