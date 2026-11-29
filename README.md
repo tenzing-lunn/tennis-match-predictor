@@ -1,25 +1,22 @@
 # Tennis Match Prediction Engine
 
-> ML pipeline predicting ATP & WTA match outcomes with 81.8% accuracy
+> ML pipeline for predicting ATP and WTA match outcomes from point-in-time features
 
 ![Python](https://img.shields.io/badge/Python-3.10%2B-blue?logo=python&logoColor=white)
 ![scikit-learn](https://img.shields.io/badge/scikit--learn-1.x-orange?logo=scikit-learn&logoColor=white)
 ![Model](https://img.shields.io/badge/Model-GradientBoosting-teal)
-![License](https://img.shields.io/badge/License-MIT-yellow)
 
 ## Overview
 
-This project builds a full machine learning pipeline on top of Jeff Sackmann's open tennis datasets — 108,375 ATP matches and 93,524 WTA matches spanning 1991–2024. It extracts 11 engineered features per match (ELO ratings, ranking, form, surface win rate, head-to-head history, and more), trains a GradientBoostingClassifier with a strict chronological train/test split, and serves predictions through a local HTTP API. A self-contained interactive dashboard lets you explore every player in the dataset, inspect feature importance, and predict any head-to-head matchup in your browser.
+This project builds a machine learning pipeline on Jeff Sackmann's open tennis datasets: 108,375 ATP matches and 93,524 WTA matches from 1991 to 2024. It computes 11 point-in-time features per match (Elo, ranking, form, surface win rate, head-to-head and more), trains three models with a chronological train/test split, and serves predictions through a local HTTP API. A self-contained dashboard lets you explore players and predict any matchup in the browser.
 
-## Model Performance
+## Model performance: results withdrawn, pending a rerun
 
-| Tour | Model | Log-loss | AUC | Accuracy |
-|------|-------|----------|-----|----------|
-| **ATP** | GradientBoosting | 0.355 | 0.922 | **81.8%** |
-| **WTA** | GradientBoosting | 0.366 | 0.917 | **81.5%** |
-| Random baseline | — | 0.693 | 0.500 | 50.0% |
+Earlier versions of this README reported 81.8% accuracy and 0.92 AUC on 2021–2024. **Those numbers were inflated by a label leak and should not be cited.**
 
-The model cuts log-loss by 48.8% versus a naive random baseline. ATP betting markets typically achieve AUC 0.75–0.82; this pipeline reaches **0.922 on four completely unseen years (2021–2024)**.
+The bug was in `mirror_features`, which creates each match's loser-side copy. It swapped columns that start with `winner_` but missed `h2h_winner_wins` and `days_rest_winner`, while still negating their `_diff` columns. In every mirrored row, `days_rest_diff` therefore disagreed in sign with `days_rest_winner - days_rest_loser`, and a tree model can read the label from that mismatch. On synthetic data with no signal at all, the old pipeline scored 91% accuracy. The fixed one scores 50%.
+
+The fix and a regression test (`tests/test_mirror.py`) are in place. Honest metrics will go here after a full retrain. For scale: published pre-match models rarely exceed about 70% accuracy, and bookmaker odds are among the strongest benchmarks. Studies reporting 80% or more generally use in-match statistics such as serve percentages, which are not available before a match. A pre-match result far above 70% should be treated as a bug until proven otherwise.
 
 ## Features
 
@@ -68,7 +65,7 @@ outputs/pipeline_dashboard.html   Self-contained browser dashboard (no build ste
 ### 1. Clone the repository
 
 ```bash
-git clone https://github.com/10zinglunn-afk/tennis-match-predictor.git
+git clone https://github.com/tenzing-lunn/tennis-match-predictor.git
 cd tennis-match-predictor
 ```
 
@@ -168,7 +165,9 @@ The ELO update loop stores each player's rating *before* applying the match resu
 Form and fatigue use `groupby + rolling(closed='left')` so the current match is excluded from its own rolling window. Without `closed='left'`, the model would see the outcome of the match it is trying to predict — a subtle but catastrophic leakage bug.
 
 ### Perspective mirroring for balanced labels
-Raw match data always labels the winner as player 1, so every label is 1. Training on this produces a model that assigns 100% win probability to every player 1. To fix this, every row is duplicated from the loser's perspective (winner/loser columns swapped, all `*_diff` columns negated, `target = 0`). This doubles the dataset and creates perfectly balanced classes without synthetic oversampling.
+Raw match data always puts the winner in the first slot, so every label is 1. Each row is therefore duplicated from the loser's perspective: every winner/loser column pair is swapped, every `*_diff` column is negated, and `target = 0`. This doubles the dataset and balances the classes exactly.
+
+Mirroring is also where this project leaked. Any pair that is not swapped while its difference is negated encodes the label, so `tests/test_mirror.py` checks that every difference matches its swapped pair and that pure noise scores near 50%.
 
 ## Project Structure
 
@@ -208,8 +207,8 @@ All match data comes from [Jeff Sackmann's open tennis datasets](https://github.
 - [JeffSackmann/tennis_atp](https://github.com/JeffSackmann/tennis_atp) — ATP tour matches 1968–present
 - [JeffSackmann/tennis_wta](https://github.com/JeffSackmann/tennis_wta) — WTA tour matches 1968–present
 
-This project uses 1991–2024 for both tours. The datasets are licensed under [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/) and are not included in this repository — clone them separately in the Quick Start steps above.
+This project uses 1991–2024 for both tours. The datasets are licensed under [Creative Commons Attribution-NonCommercial-ShareAlike 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) and are not included in this repository — clone them separately in the Quick Start steps above.
 
 ## License
 
-MIT
+Code: MIT. Data: see above; the Sackmann datasets are non-commercial.
